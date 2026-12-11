@@ -1,45 +1,97 @@
-<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#2e6340"><title>野菜ゲーム</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#eff7e9;color:#23472e;font-family:system-ui,-apple-system,sans-serif;overscroll-behavior:none}main{width:min(100%,620px);margin:auto;padding:12px 14px 24px}header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}a{color:inherit;font-size:13px;font-weight:700;text-decoration:none;border:1px solid #a8c4a3;padding:8px 11px;border-radius:10px}h1{font-size:clamp(20px,5vw,30px);margin:0}.hud{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:5px;background:white;border:1px solid #c6dac0;border-radius:13px;padding:9px 5px;text-align:center;margin-bottom:9px}.hud small{display:block;font-size:11px;color:#55765a;font-weight:700}.hud strong{display:block;font-size:25px;line-height:1.3;font-variant-numeric:tabular-nums}#hearts{font-size:clamp(15px,4.5vw,23px);white-space:nowrap;letter-spacing:-1px;padding-top:3px}.stage{position:relative;margin:auto;width:100%;max-width:min(540px,calc((100dvh - 208px) * .84));min-width:min(100%,260px);border:3px solid #477952;border-radius:17px;overflow:hidden;background:#b8e6f4;box-shadow:0 7px 18px #274e2920;touch-action:none}canvas{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#173c2b80;padding:16px}.overlay[hidden]{display:none}.message{width:min(100%,330px);text-align:center;background:#fffdf5;border-radius:20px;padding:21px 14px;box-shadow:0 8px 32px #173c2b55}.message .emoji{font-size:43px;line-height:1.2}h2{font-size:25px;margin:8px 0}.message p{font-size:14px;line-height:1.7;margin:8px 0 16px}button{font:inherit;font-weight:800;color:inherit;cursor:pointer;touch-action:manipulation;border:1px solid #a8c4a3;border-radius:12px;background:white;min-height:44px;padding:10px 13px}#start{background:#31834d;color:white;border:0;width:100%;font-size:18px;min-height:49px}.tools{display:flex;gap:8px;margin:10px auto 0;max-width:540px}.tools button{flex:1;font-size:14px}.help{text-align:center;font-size:12px;line-height:1.65;color:#55765a;margin:9px 0 0}button:focus-visible,a:focus-visible{outline:3px solid #267546;outline-offset:3px}
-</style></head><body><main>
-<header><a href="./">← ゲーム一覧</a><h1>🥕 野菜ゲーム</h1></header>
-<div class="hud"><div><small>得点</small><strong id="score">0</strong></div><div><small>残りライフ <span id="lifeNum">5/5</span></small><strong id="hearts">❤️❤️❤️❤️❤️</strong></div><div><small>最高得点</small><strong id="best">0</strong></div></div>
-<div class="stage"><canvas id="field" width="420" height="500" aria-label="野菜が落ちてくるゲーム画面"></canvas>
-<div id="overlay" class="overlay"><div class="message"><div class="emoji" id="face">🧺</div><h2 id="headline">野菜をあつめよう！</h2><p id="description">野菜をキャッチすると10点！<br>石を5回キャッチするとゲームオーバー。<br>指でカゴを左右に動かそう。</p><button id="start">ゲームスタート</button></div></div></div>
-<div class="tools"><button id="left" aria-label="左に動かす">◀ 左</button><button id="pause" aria-label="一時停止">⏸ 一時停止</button><button id="right" aria-label="右に動かす">右 ▶</button></div>
-<p class="help">画面をタッチ・ドラッグしてカゴを移動。PCでは← →キーでも操作できます。</p>
-</main><script>
-(()=>{'use strict';
-const q=s=>document.querySelector(s),canvas=q('#field'),ctx=canvas.getContext('2d'),W=420,H=500,bw=88,by=444,bh=38,vegs=['🥕','🍅','🥦','🌽','🍆','🥒','🫑','🥬'];
-let state='ready',score=0,lives=5,best=0,bx=W/2,objects=[],effects=[],elapsed=0,spawnTimer=0,last=0,flash=0,keys={left:false,right:false},pointer=null;
-try{best=Math.max(0,Number(localStorage.getItem('yasai-best-v1'))||0)}catch(e){}
-function hud(){q('#score').textContent=score;q('#lifeNum').textContent=lives+'/5';q('#hearts').textContent='❤️'.repeat(lives)+'🤍'.repeat(5-lives);q('#best').textContent=best}
-function saveBest(){if(score>best){best=score;try{localStorage.setItem('yasai-best-v1',String(best))}catch(e){}}}
-function overlay(face,title,html,button){q('#face').textContent=face;q('#headline').textContent=title;q('#description').innerHTML=html;q('#start').textContent=button;q('#overlay').hidden=false}
-function start(){score=0;lives=5;bx=W/2;objects=[];effects=[];elapsed=0;spawnTimer=.22;flash=0;keys.left=keys.right=false;pointer=null;state='playing';q('#overlay').hidden=true;q('#pause').textContent='⏸ 一時停止';hud()}
-function stop(){state='over';saveBest();hud();q('#pause').textContent='⏸ 一時停止';overlay('🏁','ゲームオーバー','得点：<b>'+score+' 点</b><br>最高得点：'+best+' 点<br>もう一度チャレンジしよう！','もう一度遊ぶ')}
-function pause(){if(state!=='playing')return;state='paused';keys.left=keys.right=false;pointer=null;q('#pause').textContent='▶ 再開';overlay('⏸','一時停止','準備ができたら再開しよう。','ゲーム再開')}
-function resume(){state='playing';q('#overlay').hidden=true;q('#pause').textContent='⏸ 一時停止'}
-function clamp(x){return Math.max(bw/2,Math.min(W-bw/2,x))}
-function setX(e){const rect=canvas.getBoundingClientRect();bx=clamp((e.clientX-rect.left)*W/rect.width)}
-function spawn(){let rock=Math.random()<Math.min(.35,.22+elapsed*.0015);let r=rock?17:18;objects.push({x:20+Math.random()*(W-40),y:-24,r,rock,emoji:rock?'🪨':vegs[Math.floor(Math.random()*vegs.length)],speed:125+Math.random()*45+Math.min(160,elapsed*2.2),angle:(Math.random()-.5)*.5,spin:(Math.random()-.5)*.6})}
-function update(dt){elapsed+=dt;flash=Math.max(0,flash-dt);if(keys.left)bx=clamp(bx-300*dt);if(keys.right)bx=clamp(bx+300*dt);spawnTimer-=dt;if(spawnTimer<=0){spawn();spawnTimer=Math.max(.32,.76-elapsed*.006)*(.85+Math.random()*.3)}
-for(let i=objects.length-1;i>=0;i--){let o=objects[i];o.y+=o.speed*dt;o.angle+=o.spin*dt;let hit=o.y+o.r>=by+3&&o.y-o.r<=by+bh-3&&Math.abs(o.x-bx)<bw/2+o.r-5;
-if(hit){objects.splice(i,1);if(o.rock){lives--;flash=.28;effects.push({x:o.x,y:by,text:'-1 ❤️',color:'#bb2826',t:.85})}else{score+=10;saveBest();effects.push({x:o.x,y:by,text:'+10',color:'#226b33',t:.85})}hud();if(lives<=0){stop();break}}else if(o.y-o.r>H){objects.splice(i,1)}}
-effects=effects.filter(e=>{e.t-=dt;e.y-=45*dt;return e.t>0})}
-function round(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath()}
-function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}
-function cloud(x,y,s){ellipse(x,y,35*s,12*s,'#ffffffbb');ellipse(x-13*s,y-8*s,16*s,13*s,'#ffffffbb');ellipse(x+9*s,y-12*s,19*s,17*s,'#ffffffbb')}
-function draw(){const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#b2e4f7');sky.addColorStop(.72,'#e6f5d7');sky.addColorStop(1,'#90c778');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);ellipse(349,51,31,31,'#fff2a7');cloud(78,57,1.05);cloud(231,88,.75);cloud(335,140,.7);
-ctx.fillStyle='#97ca80';ctx.beginPath();ctx.moveTo(0,395);ctx.quadraticCurveTo(100,310,210,402);ctx.quadraticCurveTo(330,320,420,387);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fill();
-ctx.fillStyle='#76ad60';ctx.fillRect(0,482,W,18);ctx.fillStyle='#a9d18c';for(let i=0;i<12;i++)ctx.fillRect(i*39+4,489,15,2);
-objects.forEach(o=>{ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.angle);ctx.font='34px Apple Color Emoji, Segoe UI Emoji, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.emoji,0,0);ctx.restore()});
-const x=bx-bw/2;ellipse(bx,486,bw/2+4,6,'#254a3330');ctx.fillStyle=flash>0?'#e9987b':'#a76031';round(x+5,by+5,bw-10,bh,10);ctx.fill();ctx.fillStyle=flash>0?'#f7bd98':'#dca86a';ctx.beginPath();ctx.moveTo(x,by+4);ctx.lineTo(x+bw,by+4);ctx.lineTo(x+bw-11,by+bh);ctx.quadraticCurveTo(x+bw-12,by+bh+4,x+bw-20,by+bh+4);ctx.lineTo(x+20,by+bh+4);ctx.quadraticCurveTo(x+12,by+bh+4,x+11,by+bh);ctx.closePath();ctx.fill();ctx.save();ctx.clip();ctx.strokeStyle='#a86a36';ctx.lineWidth=2;for(let n=0;n<8;n++){ctx.beginPath();ctx.moveTo(x+n*13,by+5);ctx.lineTo(x+n*13-5,by+bh+5);ctx.stroke()}for(let n=1;n<=4;n++){ctx.beginPath();ctx.moveTo(x,by+n*9);ctx.lineTo(x+bw,by+n*9);ctx.stroke()}ctx.restore();ctx.fillStyle='#85502f';round(x-2,by,bw+4,9,4);ctx.fill();ctx.fillStyle='#efc48d';round(x+1,by,bw-2,4,2);ctx.fill();
-effects.forEach(e=>{ctx.save();ctx.globalAlpha=Math.min(1,e.t*3);ctx.font='bold 24px system-ui';ctx.textAlign='center';ctx.strokeStyle='white';ctx.lineWidth=4;ctx.strokeText(e.text,e.x,e.y);ctx.fillStyle=e.color;ctx.fillText(e.text,e.x,e.y);ctx.restore()});if(flash>0){ctx.fillStyle='rgba(220,45,30,'+(flash*.45)+')';ctx.fillRect(0,0,W,H)}}
-function loop(t){let dt=last?Math.min(.04,(t-last)/1000):0;last=t;if(state==='playing')update(dt);draw();requestAnimationFrame(loop)}
-canvas.addEventListener('pointerdown',e=>{if(state!=='playing'||pointer!==null)return;pointer=e.pointerId;canvas.setPointerCapture(e.pointerId);setX(e);e.preventDefault()});canvas.addEventListener('pointermove',e=>{if(state==='playing'&&e.pointerId===pointer)setX(e)});['pointerup','pointercancel','lostpointercapture'].forEach(name=>canvas.addEventListener(name,e=>{if(e.pointerId===pointer)pointer=null}));
-function directionButton(id,dir){let b=q(id);b.addEventListener('pointerdown',e=>{if(state!=='playing')return;keys[dir]=true;b.setPointerCapture(e.pointerId);bx=clamp(bx+(dir==='left'?-12:12));e.preventDefault()});['pointerup','pointercancel','lostpointercapture'].forEach(n=>b.addEventListener(n,()=>keys[dir]=false));b.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){keys[dir]=true;e.preventDefault()}});b.addEventListener('keyup',()=>keys[dir]=false);b.addEventListener('blur',()=>keys[dir]=false)}
-directionButton('#left','left');directionButton('#right','right');document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){if(state==='playing'){e.preventDefault();keys[e.key==='ArrowLeft'?'left':'right']=true}}else if(e.key==='Escape'){if(state==='playing')pause();else if(state==='paused')resume()}});document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.left=false;if(e.key==='ArrowRight')keys.right=false});window.addEventListener('blur',()=>{keys.left=keys.right=false;if(state==='playing')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing')pause()});q('#start').onclick=()=>state==='paused'?resume():start();q('#pause').onclick=()=>state==='paused'?resume():pause();hud();draw();requestAnimationFrame(loop);
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#2e6340"><title>野菜ゲーム Ver. 2.0</title><style>
+*{box-sizing:border-box}body{margin:0;background:#e6f1df;color:#244b30;font-family:system-ui,-apple-system,sans-serif}main{max-width:560px;margin:auto;padding:12px 12px 24px}a.back{display:inline-block;color:inherit;font-weight:700;text-decoration:none;border:1px solid #b4c9ad;border-radius:9px;padding:8px 12px;font-size:13px;margin-bottom:9px}
+#farmv2{font-family:system-ui,sans-serif;background:#edf6e5;color:#244b30;border-radius:18px;padding:10px;max-width:560px;margin:auto;user-select:none;-webkit-user-select:none}
+#farmv2 .heading{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px}
+#farmv2 h2{font-size:22px;margin:0;font-weight:900}
+#farmv2 button{font:inherit;font-weight:750;border:1px solid #bdd1b5;background:#fff;color:#244b30;border-radius:10px;padding:9px;cursor:pointer;touch-action:manipulation;min-height:42px}
+#farmv2 .sound{font-size:12px;min-height:34px;padding:6px 8px}
+#farmv2 .hud{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:4px;background:#fff;border:1px solid #ccdec5;border-radius:13px;padding:9px 4px;text-align:center}
+#farmv2 small{display:block;font-size:10px;color:#608069;font-weight:800}
+#farmv2 .hud strong{display:block;font-size:23px;font-variant-numeric:tabular-nums}
+#farmv2 #fv-life{font-size:clamp(13px,4vw,22px);white-space:nowrap;letter-spacing:-1px;padding-top:4px}
+#farmv2 .subhud{display:flex;align-items:center;justify-content:space-between;margin:8px 2px 6px;gap:6px;font-size:12px;font-weight:800}
+#farmv2 #fv-combo{color:#ae6119}
+#farmv2 .progress{height:6px;background:#cfdcc7;border-radius:10px;overflow:hidden;margin-bottom:7px}
+#farmv2 #fv-progress{height:100%;width:0;background:#479b51;border-radius:10px;transition:width .15s}
+#farmv2 .stage{position:relative;overflow:hidden;border:2px solid #56836a;border-radius:13px;touch-action:none;background:#b8e5ed;width:100%;max-width:min(540px,calc((100dvh - 250px)*.909));min-width:min(100%,260px);margin:auto}
+#farmv2 canvas{width:100%;height:auto;display:block;touch-action:none;-webkit-touch-callout:none}
+#farmv2 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:#143e2a88;padding:15px}
+#farmv2 .overlay[hidden]{display:none}
+#farmv2 .message{background:#fffdf4;border-radius:20px;width:min(100%,330px);padding:18px 13px;text-align:center;box-shadow:0 10px 30px #193f3055}
+#farmv2 #fv-face{font-size:43px;line-height:1.15}
+#farmv2 #fv-title{font-size:24px;font-weight:900;margin:7px 0}
+#farmv2 #fv-desc{font-size:12px;line-height:1.75;margin:8px 0 14px}
+#farmv2 #fv-start{width:100%;background:#32844d;border:0;color:#fff;font-size:17px;min-height:46px}
+#farmv2 .controls{display:flex;gap:6px;margin:9px auto 0;max-width:540px}
+#farmv2 .controls button{flex:1;font-size:13px;min-height:43px}
+#farmv2 .hint{text-align:center;font-size:11px;color:#53745b;line-height:1.6;margin:8px 0 0}
+#farmv2 #fv-shield{color:#23649d}
+#farmv2 details{font-size:12px;margin-top:9px;border-top:1px solid #bcd0b5;padding-top:8px}
+#farmv2 summary{cursor:pointer;font-weight:700}
+#farmv2 .legend{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:8px 0;text-align:center}
+#farmv2 .legend span{padding:5px;background:#ffffffaa;border-radius:7px}
+button:focus-visible,a:focus-visible{outline:3px solid #267546;outline-offset:3px}
+@media(max-height:520px) and (orientation:landscape){#farmv2 .stage{max-width:340px}}
+</style></head><body><main><a class="back" href="./">← ゲーム一覧</a><div id="farmv2">
+<div class="heading"><h2>🥕 野菜ゲーム <span style="font-size:10px;color:#608069">Ver. 2.0</span></h2><button class="sound" id="fv-sound">🔊 サウンド ON</button></div>
+<div class="hud"><div><small>SCORE</small><strong id="fv-score">0</strong></div><div><small>LIFE <span id="fv-lifenum">5/5</span></small><strong id="fv-life">❤️❤️❤️❤️❤️</strong></div><div><small>BEST</small><strong id="fv-best">0</strong></div></div>
+<div class="subhud"><span id="fv-level">STAGE 1</span><span id="fv-combo">0 COMBO</span><span id="fv-shield">次まで 300点</span></div>
+<div class="progress"><div id="fv-progress"></div></div>
+<div class="stage"><canvas id="fv-canvas" width="400" height="440" aria-label="野菜キャッチゲーム"></canvas><div id="fv-overlay" class="overlay"><div class="message"><div id="fv-face">🧺</div><div id="fv-title">大収穫チャレンジ！</div><div id="fv-desc">野菜を集めてハイスコアを目指そう！<br>🪨 石に5回当たるとゲームオーバー<br>❤️ ライフ回復　⭐ 5秒間無敵<br>✨ 金色の野菜は100点！</div><button id="fv-start">ゲームスタート</button></div></div></div>
+<div class="controls"><button id="fv-left">◀ 左</button><button id="fv-pause">Ⅱ 一時停止</button><button id="fv-right">右 ▶</button></div>
+<p class="hint">画面を指でなぞってカゴを操作。左右ボタン・矢印キーも使えます。</p>
+<details><summary>アイテムと遊び方</summary><div class="legend"><span>🥕 10点</span><span>🍅 20点</span><span>🥦 30点</span><span>🌽 40点</span><span>🍆 50点</span><span>🌟🥕 100点</span><span>❤️ ライフ+1</span><span>⭐ 無敵5秒</span><span>🪨 ライフ−1</span></div>野菜を5個連続で取ると50点のボーナス！野菜を取り逃すか石でダメージを受けるとコンボがリセットされます。300点ごとにステージが上がります。ライフが0になるとゲームオーバーです。</details>
+</div></main><script>
+(()=>{
+const root=document.getElementById('farmv2'),q=s=>root.querySelector(s),canvas=q('#fv-canvas'),c=canvas.getContext('2d');
+const W=400,H=440,BW=84,BY=386,BH=36;
+const veg=[{emoji:'🥕',points:10},{emoji:'🍅',points:20},{emoji:'🥦',points:30},{emoji:'🌽',points:40},{emoji:'🍆',points:50}];
+const scenery=[['#b4e4f7','#e9f6dc','#a5d38a','#79b467','朝の畑'],['#a5d9f5','#fff4cf','#b6d486','#84af58','ひまわり畑'],['#f8cd9d','#ffe6ae','#d4b87b','#bc9856','夕焼けの畑'],['#afbbec','#e3d9f3','#93b5b0','#648e83','夜の畑'],['#b5e6ed','#f2f7d3','#82c8a4','#5fa77c','秘密の農園']];
+let state='ready',score=0,life=5,best=0,stage=1,combo=0,maxCombo=0,caught=0,x=W/2,items=[],effects=[],elapsed=0,spawnTime=0,last=0,flash=0,shield=0,stageBanner=0,left=false,right=false,pointer=null,sound=true,audio=null,musicTick=0,noteIndex=0;
+try{best=Math.max(0,Number(localStorage.getItem('farm-catch-v2-best'))||0)}catch(e){}
+function initAudio(){if(!sound)return;try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!audio)audio=new A();if(audio.state==='suspended')audio.resume().catch(()=>{})}catch(e){}}
+function tone(freq,dur=.1,vol=.06,type='sine',delay=0){if(!sound||!audio||audio.state!=='running')return;try{let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay;o.type=type;o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dur+.02)}catch(e){}}
+function fx(type){if(type==='catch'){tone(660,.09,.07);tone(880,.11,.055,'sine',.05)}else if(type==='hit'){tone(125,.23,.10,'triangle')}else if(type==='bonus'){[523,659,784,1047].forEach((n,i)=>tone(n,.16,.08,'sine',i*.07))}else if(type==='over'){[392,330,262].forEach((n,i)=>tone(n,.25,.08,'triangle',i*.13))}else{[440,660,880].forEach((n,i)=>tone(n,.16,.07,'sine',i*.07))}}
+const melody=[262,330,392,330,294,349,440,349,330,392,494,392,294,349,392,0];
+function music(dt){musicTick-=dt;if(musicTick<=0){musicTick+=.29;let n=melody[noteIndex++%melody.length];if(n)tone(n,.20,.022,'triangle');if(noteIndex%4===1)tone(131,.23,.017,'sine')}}
+function save(){if(score>best){best=score;try{localStorage.setItem('farm-catch-v2-best',String(best))}catch(e){}}}
+function hud(){q('#fv-score').textContent=score;q('#fv-best').textContent=best;q('#fv-life').textContent='❤️'.repeat(life)+'🤍'.repeat(5-life);q('#fv-lifenum').textContent=life+'/5';q('#fv-level').textContent='STAGE '+stage;q('#fv-combo').textContent=combo+' COMBO';q('#fv-shield').textContent=shield>0?'⭐ 無敵 '+Math.ceil(shield)+'秒':'次まで '+(stage*300-score)+'点';q('#fv-progress').style.width=((score%300)/3)+'%'}
+function overlay(face,title,desc,button){q('#fv-face').textContent=face;q('#fv-title').textContent=title;q('#fv-desc').innerHTML=desc;q('#fv-start').textContent=button;q('#fv-overlay').hidden=false}
+function start(){initAudio();state='playing';score=0;life=5;stage=1;combo=0;maxCombo=0;caught=0;x=W/2;items=[];effects=[];elapsed=0;spawnTime=.22;flash=0;shield=0;stageBanner=1.8;musicTick=0;noteIndex=0;left=right=false;pointer=null;hud();q('#fv-overlay').hidden=true;q('#fv-pause').textContent='Ⅱ 一時停止'}
+function pause(){if(state!=='playing')return;state='paused';left=right=false;pointer=null;overlay('⏸️','一時停止','準備ができたら再開しよう！','ゲーム再開');q('#fv-pause').textContent='▶ 再開'}
+function resume(){initAudio();state='playing';q('#fv-overlay').hidden=true;q('#fv-pause').textContent='Ⅱ 一時停止'}
+function finish(){state='over';left=right=false;save();hud();fx('over');overlay('🏆','収穫終了！','得点：<b>'+score+' 点</b><br>到達ステージ：'+stage+'<br>収穫した野菜：'+caught+'個<br>最大コンボ：'+maxCombo+'<br>最高得点：'+best+' 点','もう一度遊ぶ')}
+function clamp(v){return Math.max(BW/2,Math.min(W-BW/2,v))}
+function effect(px,text,color,py=BY){effects.push({x:Math.max(40,Math.min(W-40,px)),y:py,text,color,t:1.05})}
+function spawn(){let roll=Math.random(),kind='veg',rockRate=Math.min(.34,.20+(stage-1)*.015);if(roll<rockRate)kind='rock';else if(roll<rockRate+.035)kind='heart';else if(roll<rockRate+.065)kind='shield';else if(roll<rockRate+.11)kind='gold';let v=veg[Math.floor(Math.random()*veg.length)],px=23+Math.random()*(W-46);let emoji=kind==='rock'?'🪨':kind==='heart'?'❤️':kind==='shield'?'⭐':kind==='gold'?'🥕':v.emoji;items.push({x:px,y:-25,r:18,kind,emoji,points:kind==='gold'?100:v.points,v:100+Math.random()*32+Math.min(145,(stage-1)*12)+Math.min(35,elapsed*.20),rot:(Math.random()-.5)*.4})}
+function advance(){let next=1+Math.floor(score/300);if(next>stage){stage=next;stageBanner=2.1;fx('bonus')}save();hud()}
+function update(dt){elapsed+=dt;music(dt);flash=Math.max(0,flash-dt);shield=Math.max(0,shield-dt);stageBanner=Math.max(0,stageBanner-dt);if(left)x=clamp(x-310*dt);if(right)x=clamp(x+310*dt);spawnTime-=dt;if(spawnTime<=0){spawn();spawnTime=Math.max(.34,.84-(stage-1)*.055-elapsed*.001)*(.85+Math.random()*.3)}
+for(let i=items.length-1;i>=0;i--){let o=items[i];o.y+=o.v*dt;
+if(o.y+o.r>=BY&&o.y-o.r<=BY+BH&&Math.abs(o.x-x)<BW/2+o.r-7){items.splice(i,1);
+if(o.kind==='rock'){if(shield>0){effect(o.x,'GUARD!','#2673ad');fx('power')}else{life--;combo=0;flash=.32;effect(o.x,'−1 ❤️','#c42a24');fx('hit')}}
+else if(o.kind==='heart'){let healed=life<5;life=Math.min(5,life+1);effect(o.x,healed?'❤️ +1':'MAX LIFE','#b8355b');fx('power')}
+else if(o.kind==='shield'){shield=5;effect(o.x,'無敵！','#286ab5');fx('power')}
+else{score+=o.points;combo++;caught++;maxCombo=Math.max(maxCombo,combo);effect(o.x,'+'+o.points,o.kind==='gold'?'#b77908':'#247039');fx(o.kind==='gold'?'bonus':'catch');if(combo%5===0){score+=50;effect(x,'COMBO +50','#b56a15',BY-34);fx('bonus')}advance()}
+if(life<=0){finish();break}
+}else if(o.y-o.r>H){items.splice(i,1);if(o.kind==='veg'||o.kind==='gold'){if(combo>=5)effect(x,'COMBO END','#8b6042');combo=0}}}
+effects=effects.filter(e=>{e.t-=dt;e.y-=38*dt;return e.t>0});hud()}
+function ellipse(px,py,rx,ry,fill){c.fillStyle=fill;c.beginPath();c.ellipse(px,py,rx,ry,0,0,Math.PI*2);c.fill()}
+function cloud(px,py,s){ellipse(px,py,33*s,11*s,'#ffffffb8');ellipse(px-12*s,py-8*s,15*s,12*s,'#ffffffb8');ellipse(px+9*s,py-12*s,18*s,16*s,'#ffffffb8')}
+function label(text,px,py,size,color){c.font='bold '+size+'px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.lineWidth=4;c.strokeStyle='#fffdf5';c.strokeText(text,px,py);c.fillStyle=color;c.fillText(text,px,py)}
+function draw(){let scene=scenery[(stage-1)%scenery.length],sky=c.createLinearGradient(0,0,0,H);sky.addColorStop(0,scene[0]);sky.addColorStop(.75,scene[1]);sky.addColorStop(1,scene[2]);c.fillStyle=sky;c.fillRect(0,0,W,H);ellipse(339,47,27,27,stage%5===4?'#f4f5d9':'#fff2a5');cloud(66,54,1);cloud(226,85,.7);cloud(342,130,.65);c.fillStyle=scene[2];c.beginPath();c.moveTo(0,339);c.quadraticCurveTo(100,266,210,340);c.quadraticCurveTo(320,270,W,330);c.lineTo(W,H);c.lineTo(0,H);c.closePath();c.fill();c.fillStyle=scene[3];c.fillRect(0,H-16,W,16);
+for(let i=0;i<12;i++){c.fillStyle='#ffffff35';c.fillRect(i*36+3,H-7,15,2)}
+items.forEach(o=>{c.save();c.translate(o.x,o.y);c.rotate(o.rot);if(o.kind==='gold'||o.kind==='shield'){let glow=c.createRadialGradient(0,0,2,0,0,28);glow.addColorStop(0,'#fff4a3ff');glow.addColorStop(1,'#ffd44b00');c.fillStyle=glow;c.fillRect(-28,-28,56,56)}if(o.kind==='gold'){c.font='26px Apple Color Emoji,Segoe UI Emoji,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('✨',-16,-14);c.fillText('✨',16,14)}c.font='34px Apple Color Emoji,Segoe UI Emoji,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(o.emoji,0,0);if(o.kind==='gold'){c.font='bold 11px system-ui';c.fillStyle='#805000';c.strokeStyle='#fff8bd';c.lineWidth=3;c.strokeText('100',0,25);c.fillText('100',0,25)}c.restore()});
+let a=x-BW/2;ellipse(x,425,45,5,'#355c3930');if(shield>0){c.save();c.strokeStyle='#5cc8ff';c.lineWidth=3;c.fillStyle='#68b8f23d';c.beginPath();c.ellipse(x,BY+16,54,37,0,0,Math.PI*2);c.fill();c.stroke();c.restore()}
+c.beginPath();c.moveTo(a,BY+3);c.lineTo(a+BW,BY+3);c.lineTo(a+BW-10,BY+BH);c.quadraticCurveTo(a+BW-11,BY+BH+3,a+BW-20,BY+BH+3);c.lineTo(a+20,BY+BH+3);c.quadraticCurveTo(a+11,BY+BH+3,a+10,BY+BH);c.closePath();c.fillStyle=flash>0?'#ef997c':'#e0ac71';c.fill();c.save();c.clip();c.strokeStyle='#a66b36';c.lineWidth=2;for(let n=0;n<7;n++){c.beginPath();c.moveTo(a+5+n*13,BY);c.lineTo(a+n*13,BY+BH+3);c.stroke()}for(let n=1;n<=4;n++){c.beginPath();c.moveTo(a,BY+n*9);c.lineTo(a+BW,BY+n*9);c.stroke()}c.restore();c.fillStyle='#895432';c.fillRect(a-3,BY-2,BW+6,8);c.fillStyle='#f3cc97';c.fillRect(a,BY-2,BW,3);
+effects.forEach(e=>{c.save();c.globalAlpha=Math.min(1,e.t*2.5);label(e.text,e.x,e.y,21,e.color);c.restore()});if(stageBanner>0&&state!=='ready'){c.save();c.globalAlpha=Math.min(1,stageBanner*2);c.fillStyle='#fffdf4e8';c.fillRect(0,105,W,67);label('STAGE '+stage,200,125,27,'#286b3e');label(scene[4],200,152,17,'#426a40');c.restore()}if(flash>0){c.fillStyle='rgba(220,45,30,'+(flash*.5)+')';c.fillRect(0,0,W,H)}}
+function loop(t){if(!root.isConnected)return;let dt=last?Math.min(.04,(t-last)/1000):0;last=t;if(state==='playing')update(dt);draw();requestAnimationFrame(loop)}
+function move(e){const r=canvas.getBoundingClientRect();x=clamp((e.clientX-r.left)*W/r.width)}
+canvas.addEventListener('pointerdown',e=>{if(state!=='playing'||pointer!==null)return;pointer=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch(err){}move(e);e.preventDefault()});canvas.addEventListener('pointermove',e=>{if(state==='playing'&&e.pointerId===pointer)move(e)});['pointerup','pointercancel','lostpointercapture'].forEach(n=>canvas.addEventListener(n,e=>{if(e.pointerId===pointer)pointer=null}));
+function control(id,dir){let b=q(id);b.addEventListener('pointerdown',e=>{if(state!=='playing')return;try{b.setPointerCapture(e.pointerId)}catch(err){}if(dir==='left'){left=true;x=clamp(x-12)}else{right=true;x=clamp(x+12)}e.preventDefault()});['pointerup','pointercancel','lostpointercapture','blur'].forEach(n=>b.addEventListener(n,()=>{if(dir==='left')left=false;else right=false}))}
+control('#fv-left','left');control('#fv-right','right');
+document.addEventListener('keydown',e=>{if(!root.isConnected)return;if(e.key==='Escape'){if(state==='playing')pause();else if(state==='paused')resume()}if(state!=='playing')return;if(e.key==='ArrowLeft'){left=true;e.preventDefault()}if(e.key==='ArrowRight'){right=true;e.preventDefault()}});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')left=false;if(e.key==='ArrowRight')right=false});document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});window.addEventListener('blur',()=>{if(state==='playing')pause()});
+q('#fv-start').onclick=()=>state==='paused'?resume():start();q('#fv-pause').onclick=()=>state==='paused'?resume():pause();q('#fv-sound').onclick=()=>{sound=!sound;q('#fv-sound').textContent=sound?'🔊 サウンド ON':'🔇 サウンド OFF';if(sound)initAudio()};
+hud();draw();requestAnimationFrame(loop)
 })();
 </script></body></html>
